@@ -2,7 +2,7 @@
 
 Paste or upload text, ask questions about it, and get answers with inline citations to the passages they came from.
 
-- **Live URL:** `LIVE_URL`
+- **Live URL:** https://mini-rag-18gr.onrender.com
 - **Resume:** [Google Drive](https://drive.google.com/file/d/1iDGcSnhnHOHMLT3BYBLeRA6iYs27Ku2L/view?usp=sharing)
 
 ## Architecture
