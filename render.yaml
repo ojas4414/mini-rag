@@ -11,6 +11,10 @@ services:
         value: groq
       - key: PINECONE_INDEX
         value: mini-rag
+      - key: COHERE_DAILY_CAP
+        value: "60"
+      - key: LLM_DAILY_CAP
+        value: "40"
       - key: TIKTOKEN_CACHE_DIR
         value: .tiktoken
       - key: GROQ_API_KEY

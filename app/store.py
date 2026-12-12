@@ -4,12 +4,10 @@ import uuid
 from functools import lru_cache
 
 import cohere
-from pinecone import Pinecone, ServerlessSpec
 
 from app.config import (
     DIMENSIONS,
     EMBED_MODEL,
-    INDEX_NAME,
     RERANK_MODEL,
     UPSERT_BATCH,
     VISIBLE_POLL,
@@ -17,6 +15,8 @@ from app.config import (
     require,
 )
 from app.errors import AppError, provider_call
+from app.index import get_index
+from app.limits import spend
 
 
 @lru_cache
@@ -24,23 +24,9 @@ def cohere_client():
     return cohere.ClientV2(api_key=require("COHERE_API_KEY"), max_retries=1)
 
 
-@lru_cache
-def get_index():
-    key = require("PINECONE_API_KEY")
-    with provider_call("Pinecone"):
-        pc = Pinecone(api_key=key)
-        if not pc.has_index(INDEX_NAME):
-            pc.create_index(
-                name=INDEX_NAME,
-                dimension=DIMENSIONS,
-                metric="cosine",
-                spec=ServerlessSpec(cloud="aws", region="us-east-1"),
-            )
-        return pc.Index(INDEX_NAME)
-
-
 def embed(texts, input_type):
     client = cohere_client()
+    spend("cohere")
     with provider_call("Cohere"):
         response = client.embed(
             model=EMBED_MODEL,
@@ -54,6 +40,7 @@ def embed(texts, input_type):
 
 def rerank(question, documents, top_n):
     client = cohere_client()
+    spend("cohere")
     with provider_call("Cohere"):
         response = client.rerank(model=RERANK_MODEL, query=question, documents=documents, top_n=top_n)
     return [(r.index, r.relevance_score) for r in response.results], input_tokens(response)

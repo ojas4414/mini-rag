@@ -5,7 +5,7 @@ import httpx2
 import numpy as np
 import pytest
 
-from app import llm
+from app import limits, llm
 from app.errors import AppError
 from app.rag import NO_ANSWER, clean_citations, mmr
 
@@ -79,7 +79,8 @@ def test_mmr_prefers_variety_over_a_duplicate():
     assert sorted(mmr(query, [a, b], 20)) == [0, 1]
 
 
-def test_only_twenty_diverse_chunks_are_reranked(ingest, ask, co):
+def test_only_twenty_diverse_chunks_are_reranked(ingest, ask, co, monkeypatch):
+    monkeypatch.setitem(limits.DAILY_CAPS, "cohere", 100)
     for i in range(45):
         ingest(f"refunds note {i}", f"Note {i}")
     ask("refunds note")
@@ -100,6 +101,7 @@ def test_llm_429_is_clear_and_not_retried(monkeypatch):
         requests.append(request)
         return httpx2.Response(429, headers={"retry-after": "42"}, json={"error": {}}, request=request)
 
+    monkeypatch.setattr(limits, "save_usage", lambda snapshot: None)
     monkeypatch.setattr(httpx2.HTTPTransport, "handle_request", limited)
     with pytest.raises(AppError) as caught:
         llm.generate("s", "u")

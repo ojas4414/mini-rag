@@ -1,7 +1,9 @@
 import argparse
 import hashlib
 import json
+import re
 import time
+import unicodedata
 import uuid
 from pathlib import Path
 
@@ -48,13 +50,19 @@ def run_search(text, gold):
     return results
 
 
+def plain(text):
+    # LLMs write "15 minutes" and "10 000" with special spaces. This makes them match "15 minutes" and "10000".
+    text = unicodedata.normalize("NFKC", text)
+    return re.sub(r"(?<=\d)[ ,](?=\d{3}\b)", "", text)
+
+
 def is_success(gold, result):
     if gold["evidence"] is None:
         return not result["answered"]
-    answer = result["answer"].replace(",", "")
+    answer = plain(result["answer"])
     return (
         result["answered"]
-        and all(word in answer for word in gold["expect"])
+        and all(re.search(rf"\b{re.escape(fact)}\b", answer) for fact in gold["expect"])
         and has_evidence(result["sources"], gold["evidence"])
     )
 

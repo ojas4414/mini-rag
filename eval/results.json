@@ -1,0 +1,27 @@
+[
+  {
+    "question": "How long does a password have to be if it is the only login factor?",
+    "answer": "Passwords used as a single‑factor authentication mechanism must be at least 15 characters long [1]",
+    "success": true
+  },
+  {
+    "question": "At the highest assurance level, how long can a session sit idle before the user must log in again?",
+    "answer": "At AAL 3, the inactivity timeout should be no more than 15 minutes. [1]",
+    "success": true
+  },
+  {
+    "question": "How long does an account recovery code stay valid when it is texted to someone's phone?",
+    "answer": "The recovery code is valid for 10 minutes when sent via text message. [1]",
+    "success": true
+  },
+  {
+    "question": "What false match rate must a fingerprint or face recognition system achieve?",
+    "answer": "The biometric system must achieve a false match rate of at most one in 10 000 (or better) for fingerprint and facial recognition. [1]",
+    "success": true
+  },
+  {
+    "question": "How large is the fine for an agency that does not follow these requirements?",
+    "answer": "The text does not contain the answer.",
+    "success": true
+  }
+]

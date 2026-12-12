@@ -27,6 +27,14 @@ NO_ANSWER_THRESHOLD = 0.3
 MAX_QUESTION = 1000
 MAX_ANSWER_TOKENS = 1200
 
+# Two Cohere calls and one LLM call per question. Cohere's trial key allows 1,000 calls a month.
+DAILY_CAPS = {
+    "cohere": int(os.getenv("COHERE_DAILY_CAP") or 60),
+    "llm": int(os.getenv("LLM_DAILY_CAP") or 40),
+}
+VISITOR_PER_MINUTE = 5
+VISITOR_PER_DAY = 30
+
 LLM_PROVIDER = (os.getenv("LLM_PROVIDER") or "groq").lower()
 LLMS = {
     "groq": {

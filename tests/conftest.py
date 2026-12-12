@@ -14,19 +14,21 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from app import main, rag, store
+from app import limits, main, rag, store
 
 
 class FakeIndex:
     def __init__(self):
         self.rows = {}
+        self.usage = {}
         self.log = []
         self.fail_upsert_at = None
         self.lag = 0
         self.hidden = {}
 
-    def fetch(self, ids):
-        return NS(vectors={i: self.rows[i] for i in ids if i in self.rows})
+    def fetch(self, ids, namespace=None):
+        rows = self.usage if namespace else self.rows
+        return NS(vectors={i: rows[i] for i in ids if i in rows})
 
     def fetch_by_metadata(self, filter, limit, pagination_token):
         def matches(meta):
@@ -41,7 +43,10 @@ class FakeIndex:
         more = str(at + 2) if at + 2 < len(found) else None
         return NS(vectors={i: self.rows[i] for i in found[at:at + 2]}, pagination=NS(next=more))
 
-    def upsert(self, vectors):
+    def upsert(self, vectors, namespace=None):
+        if namespace:
+            self.usage.update({v["id"]: NS(metadata=v["metadata"]) for v in vectors})
+            return
         if self.fail_upsert_at == sum(op == "upsert" for op in self.log):
             raise RuntimeError("upsert failed")
         self.log.append("upsert")
@@ -97,10 +102,21 @@ def no_network(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", blocked)
 
 
+@pytest.fixture(autouse=True)
+def fresh_limits(monkeypatch):
+    monkeypatch.setattr(limits, "usage", {"day": limits.today(), "counts": {}})
+    monkeypatch.setattr(limits, "visitors", {"day": None, "requests": {}})
+    monkeypatch.setattr(limits, "writer", NS(submit=lambda save, snapshot: save(snapshot)))
+    monkeypatch.setattr(limits, "VISITOR_PER_MINUTE", 1000)
+    monkeypatch.setattr(limits, "VISITOR_PER_DAY", 1000)
+
+
 @pytest.fixture
 def index(monkeypatch):
     fake = FakeIndex()
     monkeypatch.setattr(store, "get_index", lambda: fake)
+    monkeypatch.setattr(limits, "get_index", lambda: fake)
+    monkeypatch.setattr(limits, "usage", {"day": None, "counts": {}})
     monkeypatch.setattr(store, "VISIBLE_POLL", 0)
     return fake
 

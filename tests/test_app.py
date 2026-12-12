@@ -80,6 +80,8 @@ def test_eval_flow_and_cache(monkeypatch, capsys, co, index, tmp_path):
 @pytest.mark.parametrize("answer, source, answered, success", [
     ("At least 15 characters [1].", "to be a minimum of 15 characters in length", True, True),
     ("At least 15 characters [1].", "unrelated", True, False),
+    ("At least 15\u202fcharacters [1].", "to be a minimum of 15 characters in length", True, True),
+    ("At least 150 characters [1].", "to be a minimum of 15 characters in length", True, False),
     ("At least 8 characters [1].", "to be a minimum of 15 characters in length", True, False),
 ])
 def test_success_needs_the_fact_and_the_right_source(answer, source, answered, success):
@@ -90,3 +92,8 @@ def test_success_needs_the_fact_and_the_right_source(answer, source, answered, s
 def test_tests_cannot_reach_the_network():
     with pytest.raises(AssertionError, match="api.groq.com"):
         socket.create_connection(("api.groq.com", 443))
+
+
+@pytest.mark.parametrize("text", ["one in 10\u202f000", "one in 10,000", "one in 10000"])
+def test_number_formats_match(text):
+    assert evaluation.plain(text) == "one in 10000"

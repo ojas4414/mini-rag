@@ -15,6 +15,7 @@ from app.config import (
     TOP_N,
     llm_settings,
 )
+from app.limits import check_caps
 from app.llm import generate
 from app.store import embed, find_similar, rerank
 
@@ -92,6 +93,7 @@ def write_answer(question, ranked):
 
 
 def ask(session_id, question):
+    check_caps(cohere=2, llm=1)
     timings = {}
     with timed(timings, "total"):
         with timed(timings, "embed"):

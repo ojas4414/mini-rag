@@ -2,7 +2,7 @@ import logging
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from app.chunking import chunk_text
 from app.config import MAX_BYTES, MAX_CHUNKS, MAX_QUESTION, llm_settings, require
 from app.errors import AppError
+from app.limits import limit_visitor, visitor_address
 from app.rag import ask
 from app.store import count_vectors, store_document
 
@@ -57,6 +58,10 @@ async def limit_body(request: Request, call_next):
     return await call_next(request)
 
 
+def visitor_limit(request: Request):
+    limit_visitor(visitor_address(request))
+
+
 @app.get("/health")
 def health():
     require("COHERE_API_KEY")
@@ -64,7 +69,7 @@ def health():
     return {"status": "ok", "vectors": count_vectors(), "model": llm_settings()["model"]}
 
 
-@app.post("/ingest")
+@app.post("/ingest", dependencies=[Depends(visitor_limit)])
 def ingest(
     session_id: UUID = Form(),
     title: str = Form("", max_length=200),
@@ -99,7 +104,7 @@ def ingest(
     return result
 
 
-@app.post("/query")
+@app.post("/query", dependencies=[Depends(visitor_limit)])
 def query(body: Question):
     question = clean(body.question)
     if not question:

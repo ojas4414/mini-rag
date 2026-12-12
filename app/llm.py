@@ -2,11 +2,13 @@ from openai import OpenAI
 
 from app.config import MAX_ANSWER_TOKENS, llm_settings, require
 from app.errors import AppError, provider_call
+from app.limits import spend
 
 
 def generate(system, user):
     llm = llm_settings()
     client = OpenAI(base_url=llm["url"], api_key=require(llm["key"]), max_retries=0, timeout=60)
+    spend("llm")
     with provider_call(llm["name"]):
         response = client.chat.completions.create(
             model=llm["model"],

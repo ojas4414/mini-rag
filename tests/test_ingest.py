@@ -3,7 +3,7 @@ import uuid
 import httpx
 import pytest
 
-from app import store
+from app import limits, store
 from app.errors import AppError
 
 
@@ -129,6 +129,7 @@ def test_bad_input_is_rejected_before_any_provider_call(ingest, index, co, kwarg
 
 
 def test_cohere_is_retried_once_at_most(monkeypatch):
+    monkeypatch.setattr(limits, "save_usage", lambda snapshot: None)
     attempts = []
 
     def fail(self, request):
