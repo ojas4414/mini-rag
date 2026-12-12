@@ -1,0 +1,27 @@
+[
+  {
+    "question": "How long does a password have to be if it is the only login factor?",
+    "evidence": "to be a minimum of 15 characters in length",
+    "expect": ["15"]
+  },
+  {
+    "question": "At the highest assurance level, how long can a session sit idle before the user must log in again?",
+    "evidence": "inactivity timeout SHOULD be no more than 15 minutes",
+    "expect": ["15 minutes"]
+  },
+  {
+    "question": "How long does an account recovery code stay valid when it is texted to someone's phone?",
+    "evidence": "10 minutes when sent via text message or voice",
+    "expect": ["10 minutes"]
+  },
+  {
+    "question": "What false match rate must a fingerprint or face recognition system achieve?",
+    "evidence": "SHALL operate with an FMR [ISO/IEC2382-37] of one in 10000 or better",
+    "expect": ["10000"]
+  },
+  {
+    "question": "How large is the fine for an agency that does not follow these requirements?",
+    "evidence": null,
+    "expect": []
+  }
+]

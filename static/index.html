@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini RAG</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f5f7f5, #121715);
+  --panel: light-dark(#ffffff, #1a211e);
+  --ink: light-dark(#18211d, #e6ece9);
+  --muted: light-dark(#56635d, #9aa8a1);
+  --line: light-dark(#d5ddd8, #303a35);
+  --accent: light-dark(#1f5f4f, #7cc9b1);
+  --on-accent: light-dark(#ffffff, #10211b);
+  --mark: light-dark(#fdf0c8, #40371a);
+  --error: light-dark(#a3271c, #ff9d91);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 1.6rem; margin: 0; }
+h2 { font-size: 1.05rem; margin: 0 0 12px; }
+header p { color: var(--muted); margin: 4px 0 24px; max-width: 65ch; }
+.columns { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px; align-items: start; }
+@media (max-width: 780px) { .columns { grid-template-columns: minmax(0, 1fr); } }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+label { display: block; font-size: .875rem; font-weight: 600; margin: 0 0 4px; }
+input[type=text], textarea { width: 100%; padding: 9px 11px; margin-bottom: 14px; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+textarea { resize: vertical; }
+#text { min-height: 220px; }
+#question { min-height: 68px; }
+input[type=file] { width: 100%; font: inherit; font-size: .875rem; margin-bottom: 16px; }
+::file-selector-button { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; margin-right: 10px; cursor: pointer; }
+button { font: inherit; cursor: pointer; }
+.primary { padding: 9px 18px; font-weight: 600; color: var(--on-accent); background: var(--accent); border: 0; border-radius: 6px; }
+.link { padding: 0; color: var(--accent); background: none; border: 0; text-decoration: underline; }
+:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.status { min-height: 1.55em; margin: 10px 0 0; font-size: .9rem; color: var(--muted); overflow-wrap: anywhere; }
+.status.error { color: var(--error); }
+.note { font-size: .85rem; color: var(--muted); margin: 14px 0 0; }
+#result { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 18px; }
+#answer { font-size: 1.08rem; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.cite { font-size: .78em; font-weight: 700; padding: 0 5px; margin: 0 1px; color: var(--accent); background: none; border: 1px solid var(--line); border-radius: 4px; vertical-align: 1px; }
+#sources { list-style: none; padding: 0; margin: 18px 0 0; }
+#sources li { border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; margin-bottom: 10px; scroll-margin: 16px; }
+#sources li.active { background: var(--mark); }
+.where { font-size: .875rem; font-weight: 600; overflow-wrap: anywhere; }
+.score { font-weight: 400; color: var(--muted); }
+.snippet { font-size: .9rem; white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; max-height: 6.2em; overflow: hidden; }
+.open .snippet { max-height: none; }
+#stats { font-size: .82rem; color: var(--muted); margin: 14px 0 0; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Mini RAG</h1>
+  <p>Add some text, then ask about it. Answers come only from what you added, and each claim links to its source.</p>
+</header>
+<div class="columns">
+  <section aria-labelledby="add-heading">
+    <h2 id="add-heading">Add text</h2>
+    <form id="ingest">
+      <label for="title">Title (optional)</label>
+      <input type="text" id="title" maxlength="200">
+      <label for="text">Text</label>
+      <textarea id="text" placeholder="Paste up to 200 KB"></textarea>
+      <label for="file">Or choose a .txt or .md file</label>
+      <input type="file" id="file" accept=".txt,.md">
+      <button class="primary">Add text</button>
+      <p class="status" id="ingest-status" role="status"></p>
+    </form>
+    <p class="note">Adding new text under a title you already used replaces the old version. This is a public demo, so don't add anything private. <button class="link" id="reset">Start a new session</button></p>
+  </section>
+  <section aria-labelledby="ask-heading">
+    <h2 id="ask-heading">Ask</h2>
+    <form id="ask">
+      <label for="question">Question</label>
+      <textarea id="question" maxlength="1000"></textarea>
+      <button class="primary">Ask</button>
+      <p class="status" id="ask-status" role="status"></p>
+    </form>
+    <div id="result" hidden>
+      <p id="answer"></p>
+      <ol id="sources"></ol>
+      <p id="stats"></p>
+    </div>
+  </section>
+</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+
+function newSession() {
+  const id = crypto.randomUUID();
+  localStorage.setItem("session_id", id);
+  return id;
+}
+let session = localStorage.getItem("session_id") || newSession();
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+function setStatus(id, text, isError) {
+  $(id).textContent = text;
+  $(id).classList.toggle("error", Boolean(isError));
+}
+
+async function post(url, options) {
+  let response;
+  try {
+    response = await fetch(url, { method: "POST", ...options });
+  } catch {
+    throw new Error("The server can't be reached. Check your connection and try again.");
+  }
+  const body = await response.json().catch(() => null);
+  if (!response.ok || !body) throw new Error(body?.detail || `The server returned an error (${response.status}).`);
+  return body;
+}
+
+async function submit(form, statusId, busyText, action) {
+  const button = form.querySelector(".primary");
+  button.disabled = true;
+  setStatus(statusId, busyText);
+  try {
+    setStatus(statusId, await action());
+  } catch (error) {
+    setStatus(statusId, error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function syncFile() {
+  const chosen = $("file").files.length > 0;
+  $("text").disabled = chosen;
+  $("text").placeholder = chosen ? "Using the chosen file" : "Paste up to 200 KB";
+}
+$("file").addEventListener("change", syncFile);
+
+$("ingest").addEventListener("submit", event => {
+  event.preventDefault();
+  const file = $("file").files[0];
+  if (!file && !$("text").value.trim()) return setStatus("ingest-status", "Paste some text or choose a file first.", true);
+  const data = new FormData();
+  data.append("session_id", session);
+  data.append("title", $("title").value);
+  if (file) data.append("file", file);
+  else data.append("text", $("text").value);
+  submit(event.target, "ingest-status", "Adding…", async () => {
+    const r = await post("/ingest", { body: data });
+    $("file").value = "";
+    syncFile();
+    const parts = `${r.chunks} ${r.chunks === 1 ? "chunk" : "chunks"}`;
+    if (!r.embedded) return `"${r.title}" was already added (${parts}).`;
+    return `${r.replaced ? "Replaced" : "Added"} "${r.title}" (${parts}).`;
+  });
+});
+
+$("question").addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    if (!$("ask").querySelector(".primary").disabled) $("ask").requestSubmit();
+  }
+});
+
+$("ask").addEventListener("submit", event => {
+  event.preventDefault();
+  const question = $("question").value.trim();
+  if (!question) return setStatus("ask-status", "Type a question first.", true);
+  $("result").hidden = true;
+  submit(event.target, "ask-status", "Searching your text…", async () => {
+    const r = await post("/query", {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: session, question }),
+    });
+    show(r);
+    return r.answered && !r.sources.length ? "This answer cites no source, so check it against your text." : "";
+  });
+});
+
+function show(r) {
+  const shown = new Set(r.sources.map(s => s.number));
+  $("answer").replaceChildren(...r.answer.split(/(\[\d+\])/).map(part => {
+    const number = Number(part.match(/^\[(\d+)\]$/)?.[1]);
+    if (!shown.has(number)) return document.createTextNode(part);
+    const cite = element("button", "cite", number);
+    cite.type = "button";
+    cite.setAttribute("aria-label", `Go to source ${number}`);
+    cite.addEventListener("click", () => focusSource(number));
+    return cite;
+  }));
+  $("sources").replaceChildren(...r.sources.map(source => {
+    const item = element("li", "", "");
+    item.id = `source-${source.number}`;
+    item.tabIndex = -1;
+    const where = element("div", "where", `[${source.number}] ${source.title}${source.section ? " › " + source.section : ""} `);
+    where.append(element("span", "score", `chunk ${source.position + 1}, relevance ${source.score.toFixed(2)}`));
+    const toggle = element("button", "link", "Show all");
+    toggle.type = "button";
+    toggle.addEventListener("click", () => {
+      toggle.textContent = item.classList.toggle("open") ? "Show less" : "Show all";
+    });
+    item.append(where, element("div", "snippet", source.text), toggle);
+    return item;
+  }));
+  const t = r.timings_ms;
+  const names = { embed: "embed", retrieve: "retrieve", mmr: "MMR", rerank: "rerank", llm: "LLM" };
+  const steps = Object.keys(names).filter(k => k in t).map(k => `${names[k]} ${t[k]} ms`).join(", ");
+  const tokens = Object.values(r.tokens).reduce((a, b) => a + b, 0);
+  $("stats").textContent = `${(t.total / 1000).toFixed(1)} s (${steps}). ${tokens.toLocaleString()} tokens, about $${r.estimated_cost_usd.toFixed(4)} at list prices.`;
+  $("result").hidden = false;
+  for (const item of $("sources").children) {
+    const snippet = item.querySelector(".snippet");
+    item.querySelector(".link").hidden = snippet.scrollHeight <= snippet.clientHeight;
+  }
+}
+
+function focusSource(number) {
+  for (const item of $("sources").children) item.classList.toggle("active", item.id === `source-${number}`);
+  $(`source-${number}`).focus({ preventScroll: true });
+  $(`source-${number}`).scrollIntoView({ block: "nearest" });
+}
+
+$("reset").addEventListener("click", () => {
+  session = newSession();
+  $("result").hidden = true;
+  setStatus("ask-status", "");
+  setStatus("ingest-status", "New session started. Text you added before is no longer searched.");
+});
+</script>
+</body>
+</html>
